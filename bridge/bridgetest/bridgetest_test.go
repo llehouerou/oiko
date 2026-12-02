@@ -190,6 +190,30 @@ func TestAPictureIsReadThroughTheBridgesCameras(t *testing.T) {
 	}
 }
 
+// taker is a camera that takes a Picture on demand.
+type taker struct{ camera }
+
+func (taker) TakePicture(_ context.Context, address, function string) (bridge.Picture, error) {
+	return bridge.Picture{Data: []byte("new " + address + "/" + function), ContentType: "image/jpeg"}, nil
+}
+
+func TestAPictureIsTakenThroughTheBridgesPictureTaker(t *testing.T) {
+	cam := bridge.Device{NativeAddress: "cam1", Name: "Garden", Functions: []bridge.Function{{Key: "camera", Kind: "camera"}}}
+	h := bridgetest.New(&taker{})
+	h.Port().SetOnline(true)
+	h.Port().SyncDevices([]bridge.Device{cam})
+	if pic, err := h.TakePicture("cam1", "camera"); err != nil || string(pic.Data) != "new cam1/camera" {
+		t.Errorf("TakePicture: %q, %v", pic.Data, err)
+	}
+
+	plain := bridgetest.New(&camera{})
+	plain.Port().SetOnline(true)
+	plain.Port().SyncDevices([]bridge.Device{cam})
+	if _, err := plain.TakePicture("cam1", "camera"); !errors.Is(err, bridgetest.ErrRefused) {
+		t.Errorf("a Bridge that takes no Pictures: %v, want refused", err)
+	}
+}
+
 // recorder is a camera whose system keeps one Recording, "r1".
 type recorder struct{ camera }
 

@@ -82,7 +82,20 @@ CREATE TABLE alive (
 	id   INTEGER PRIMARY KEY CHECK (id = 0),
 	time INTEGER NOT NULL -- Unix ns, Oiko last known running
 );
-` + auditSchema + liveViewsSchema
+` + auditSchema + liveViewsSchema + takenPicturesSchema
+
+// takenPicturesSchema keeps who had a camera take a Picture, and when (ADR
+// 0058).
+const takenPicturesSchema = `
+CREATE TABLE taken_pictures (
+	id     INTEGER PRIMARY KEY,
+	target TEXT NOT NULL,    -- the camera Function
+	device TEXT NOT NULL,    -- its Device: the History of each of its Functions shows it
+	time   INTEGER NOT NULL, -- Unix ns
+	origin TEXT NOT NULL     -- JSON
+);
+CREATE INDEX taken_pictures_by_device ON taken_pictures (device, time);
+`
 
 // liveViewsSchema keeps who watched a camera, when and how long (ADR 0036).
 const liveViewsSchema = `
@@ -129,8 +142,14 @@ END;
 var (
 	oldest     = 1
 	through    = ""
-	migrations = []func(*sql.Tx) error{toFormat2, toFormat3}
+	migrations = []func(*sql.Tx) error{toFormat2, toFormat3, toFormat4}
 )
+
+// toFormat4 keeps the Pictures cameras took on demand (ADR 0058).
+func toFormat4(tx *sql.Tx) error {
+	_, err := tx.Exec(takenPicturesSchema)
+	return err
+}
 
 // toFormat3 keeps the Live views of cameras (ADR 0036).
 func toFormat3(tx *sql.Tx) error {
@@ -169,15 +188,16 @@ type drops struct {
 	n           int64
 }
 
-// entry is a Trace, a Command record, a point, a Replace or Delete, or an
-// Audit log entry, awaiting the writer.
+// entry is a Trace, a Command record, a point, a Replace or Delete, an Audit
+// log entry, a Live view or a Picture taken, awaiting the writer.
 type entry struct {
-	trace     *automation.Trace
-	command   *home.CommandRecord
-	point     *point
-	lifecycle func(*sql.Tx) error
-	audit     *access.Entry
-	liveView  *LiveView
+	trace        *automation.Trace
+	command      *home.CommandRecord
+	point        *point
+	lifecycle    func(*sql.Tx) error
+	audit        *access.Entry
+	liveView     *LiveView
+	takenPicture *TakenPicture
 }
 
 // kept reports whether e is never dropped.
@@ -370,6 +390,19 @@ type LiveView struct {
 // LiveView hands over a Live view once it ended, without waiting.
 func (s *Store) LiveView(v LiveView) {
 	s.hand(entry{liveView: &v})
+}
+
+// TakenPicture is a Picture a camera Function took on demand, for whom, and
+// when (ADR 0058).
+type TakenPicture struct {
+	Target home.Target `json:"target"`
+	Origin home.Origin `json:"origin"`
+	Time   time.Time   `json:"time"`
+}
+
+// TakenPicture hands over a Picture taken on demand, without waiting.
+func (s *Store) TakenPicture(p TakenPicture) {
+	s.hand(entry{takenPicture: &p})
 }
 
 // Follow hands over an Update of Home.Follow, without waiting. A Value, an
@@ -648,6 +681,8 @@ func (s *Store) insert(batch []entry) (failed []entry, err error) {
 			err = s.insertPoint(tx, e.point)
 		case e.liveView != nil:
 			err = insertLiveView(tx, e.liveView)
+		case e.takenPicture != nil:
+			err = insertTakenPicture(tx, e.takenPicture)
 		case e.trace != nil:
 			err = insertTrace(tx, e.trace)
 		case c.Status == home.Pending:
@@ -732,6 +767,16 @@ func insertLiveView(tx *sql.Tx, v *LiveView) error {
 	}
 	_, err = tx.Exec(`INSERT INTO live_views (target, device, start, "end", origin) VALUES (?, ?, ?, ?, ?)`,
 		v.Target.Key(), home.TargetDevice(v.Target.Device(), "").Key(), v.Start.UnixNano(), v.End.UnixNano(), string(origin))
+	return err
+}
+
+func insertTakenPicture(tx *sql.Tx, p *TakenPicture) error {
+	origin, err := json.Marshal(p.Origin)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO taken_pictures (target, device, time, origin) VALUES (?, ?, ?, ?)`,
+		p.Target.Key(), home.TargetDevice(p.Target.Device(), "").Key(), p.Time.UnixNano(), string(origin))
 	return err
 }
 

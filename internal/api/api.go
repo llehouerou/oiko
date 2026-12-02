@@ -130,6 +130,8 @@ func Handler(h *home.Home, automations *automation.Engine, hist *history.Store, 
 	handle(member, "POST /api/history/periods", readPeriods(h, hist))
 	// A camera's Recordings, kept by its own system (ADR 0038).
 	handle(member, "GET /api/recordings", recordings(cams))
+	// A camera takes a Picture on demand, waking it (ADR 0058).
+	handle(member, "POST /api/picture", takePicture(cams))
 	handle(member, "GET /api/recordings/video", recordingMedia(cams, bridge.Video))
 	handle(member, "GET /api/recordings/thumbnail", recordingMedia(cams, bridge.Thumbnail))
 	handle(member, "GET /api/lost-entries", func(w http.ResponseWriter, r *http.Request) {

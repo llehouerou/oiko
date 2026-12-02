@@ -43,6 +43,7 @@ var homeEndpoints = []struct {
 	{"GET", "/api/recordings?target=device:unknown/camera&from=0&to=1", "", access.Member},
 	{"GET", "/api/recordings/video?target=device:unknown/camera&id=a", "", access.Member},
 	{"GET", "/api/recordings/thumbnail?target=device:unknown/camera&id=a", "", access.Member},
+	{"POST", "/api/picture", `{"target": "device:unknown/camera"}`, access.Member},
 	{"GET", "/api/lost-entries", "", access.Member},
 	{"GET", "/api/build", "", access.Admin},
 	{"PATCH", "/api/devices/unknown", `{"name": "Lamp"}`, access.Admin},

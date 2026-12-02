@@ -19,13 +19,15 @@ import (
 var Taken = time.Date(2026, 10, 1, 8, 30, 0, 0, time.UTC)
 
 // Bridge is a made-up Bridge with cameras: their live video at URL, their
-// Picture "jpeg of <address>/<function>", unless Err, which it fails both
-// with. It counts what it is asked.
+// Picture "jpeg of <address>/<function>", a Picture they take "new jpeg of
+// <address>/<function>", unless Err, which it fails all three with. It
+// counts what it is asked.
 type Bridge struct {
 	URL      string
 	Err      error
 	Streams  atomic.Int32
 	Pictures atomic.Int32
+	Takes    atomic.Int32
 }
 
 func (b *Bridge) Send(context.Context, string, string, map[string]any, time.Duration) error {
@@ -43,6 +45,17 @@ func (b *Bridge) Picture(_ context.Context, address, function string) (bridge.Pi
 		return bridge.Picture{}, b.Err
 	}
 	return bridge.Picture{Data: []byte("jpeg of " + address + "/" + function), ContentType: "image/jpeg", Taken: Taken}, nil
+}
+
+// TakenNow is when every Picture a Bridge's cameras take is taken.
+var TakenNow = Taken.Add(time.Hour)
+
+func (b *Bridge) TakePicture(_ context.Context, address, function string) (bridge.Picture, error) {
+	b.Takes.Add(1)
+	if b.Err != nil {
+		return bridge.Picture{}, b.Err
+	}
+	return bridge.Picture{Data: []byte("new jpeg of " + address + "/" + function), ContentType: "image/jpeg", Taken: TakenNow}, nil
 }
 
 // Attach attaches b to h as Bridge name, online, with one Device, Garden, of

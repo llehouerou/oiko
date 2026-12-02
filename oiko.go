@@ -330,7 +330,7 @@ func serve(listen, dataDir, configFile, install string, c config, public *url.UR
 		log.Fatal(err)
 	}
 	h.Follow(hist.Follow)
-	cams := camera.New(h, hist.LiveView)
+	cams := camera.New(h, hist)
 	if c.Telegram != nil {
 		bot, err := telegram.New(*c.Telegram, cams)
 		if err != nil {

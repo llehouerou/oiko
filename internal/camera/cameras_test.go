@@ -22,17 +22,27 @@ type plain struct{}
 
 func (plain) Send(context.Context, string, string, map[string]any, time.Duration) error { return nil }
 
-// cameras are the cameras of a Home without Devices, and the Live views they
+// recorder keeps what Cameras record in their History.
+type recorder struct {
+	liveViews chan history.LiveView
+	pictures  chan history.TakenPicture
+}
+
+func (r recorder) LiveView(v history.LiveView)         { r.liveViews <- v }
+func (r recorder) TakenPicture(p history.TakenPicture) { r.pictures <- p }
+
+// cameras are the cameras of a Home without Devices, and what they
 // recorded.
-func cameras(t *testing.T) (*home.Home, *Cameras, <-chan history.LiveView) {
+func cameras(t *testing.T) (*home.Home, *Cameras, recorder) {
 	t.Helper()
 	h := home.New(nil)
-	recorded := make(chan history.LiveView, 10)
-	return h, New(h, func(v history.LiveView) { recorded <- v }), recorded
+	rec := recorder{make(chan history.LiveView, 10), make(chan history.TakenPicture, 10)}
+	return h, New(h, rec), rec
 }
 
 func TestALiveViewIsRecordedWithWhoWatchedOnceItEnds(t *testing.T) {
-	h, c, recorded := cameras(t)
+	h, c, rec := cameras(t)
+	recorded := rec.liveViews
 	cam, _ := cameratest.Attach(t, h, "arlo", &cameratest.Bridge{URL: cameratest.New(t).URL()})
 	alice := home.Origin{Person: "alice"}
 	before := time.Now()
@@ -264,5 +274,88 @@ func TestTheVideoIsTheRecordingStartedAtItsEvent(t *testing.T) {
 	// None started at its time: the minute-old one is not taken for it.
 	if _, err := c.Video(context.Background(), cam, start.Add(-30*time.Second)); !errors.Is(err, home.ErrNotFound) {
 		t.Errorf("no Recording at its time: %v, want ErrNotFound", err)
+	}
+}
+
+func TestATakenPictureIsRecordedAndServedAgainForAMinute(t *testing.T) {
+	h, c, rec := cameras(t)
+	b := &cameratest.Bridge{}
+	cam, _ := cameratest.Attach(t, h, "arlo", b)
+	assistant := home.Origin{Program: "assistant"}
+	before := time.Now()
+
+	for range 2 {
+		pic, err := c.TakePicture(context.Background(), cam, assistant)
+		if err != nil || string(pic.Data) != "new jpeg of cam1/camera" || pic.ContentType != "image/jpeg" || !pic.Taken.Equal(cameratest.TakenNow) {
+			t.Fatalf("TakePicture: %+v, %v", pic, err)
+		}
+	}
+	if n := b.Takes.Load(); n != 1 {
+		t.Errorf("the camera took %d Pictures, want one", n)
+	}
+	if p := <-rec.pictures; p.Target != cam || p.Origin != assistant || p.Time.Before(before) {
+		t.Errorf("recorded %+v, want the camera's, by the assistant, after %v", p, before)
+	}
+	if len(rec.pictures) != 0 {
+		t.Error("the Picture served again was recorded")
+	}
+
+	// Past takenFor, the camera takes another.
+	takenFor = 0
+	t.Cleanup(func() { takenFor = time.Minute })
+	c.TakePicture(context.Background(), cam, assistant)
+	if n, recorded := b.Takes.Load(), len(rec.pictures); n != 2 || recorded != 1 {
+		t.Errorf("past takenFor: %d taken, %d recorded; want another of each", n, recorded)
+	}
+}
+
+// stuck is a camera that never takes the Picture it is asked for.
+type stuck struct{ cameratest.Bridge }
+
+func (*stuck) TakePicture(ctx context.Context, _, _ string) (bridge.Picture, error) {
+	<-ctx.Done()
+	return bridge.Picture{}, ctx.Err()
+}
+
+func TestATakenPictureIsRefusedWhenThereIsNone(t *testing.T) {
+	takingFor = 100 * time.Millisecond
+	t.Cleanup(func() { takingFor = 30 * time.Second })
+	h, c, rec := cameras(t)
+	cam, _ := cameratest.Attach(t, h, "arlo", &cameratest.Bridge{})
+	other, _ := cameratest.Attach(t, h, "z2m", plain{})
+	failing := &cameratest.Bridge{Err: errors.New(`Get "https://media.example/secret": timeout`)}
+	asleep, _ := cameratest.Attach(t, h, "cloud", failing)
+	never, _ := cameratest.Attach(t, h, "slow", &stuck{})
+	away, port := cameratest.Attach(t, h, "away", &cameratest.Bridge{})
+	port.SetOnline(false)
+
+	for target, want := range map[home.Target]error{
+		home.TargetDevice(cam.Device(), "occupancy"): home.ErrNotFound,
+		home.TargetDevice("unknown", "camera"):       home.ErrNotFound,
+		other:                                        home.ErrNotFound,
+		away:                                         home.ErrBridgeOffline,
+		asleep:                                       ErrNoAnswer,
+		never:                                        ErrNoAnswer,
+	} {
+		_, err := c.TakePicture(context.Background(), target, home.Origin{})
+		if !errors.Is(err, want) {
+			t.Errorf("%s: %v, want %v", target, err, want)
+		}
+		if err != nil && strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: tells what the Bridge said: %v", target, err)
+		}
+	}
+	c.TakePicture(context.Background(), asleep, home.Origin{})
+	if n := failing.Takes.Load(); n != 2 {
+		t.Errorf("a failure was kept: the camera was asked %d times, want twice", n)
+	}
+	if len(rec.pictures) != 0 {
+		t.Errorf("recorded %d Pictures, none taken", len(rec.pictures))
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := c.TakePicture(ctx, never, home.Origin{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("for whoever left: %v, want context.Canceled", err)
 	}
 }

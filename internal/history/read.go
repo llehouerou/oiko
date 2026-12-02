@@ -54,8 +54,10 @@ type Answer struct {
 	Commands []home.CommandRecord `json:"commands,omitempty"`
 	Runs     []home.RunEnd        `json:"runs,omitempty"`
 	// With Markers, the Live views over the range of the cameras of the
-	// Devices of the Series, the earliest first.
-	LiveViews []LiveView `json:"liveViews,omitempty"`
+	// Devices of the Series, and the Pictures they took on demand, the
+	// earliest first.
+	LiveViews     []LiveView     `json:"liveViews,omitempty"`
+	TakenPictures []TakenPicture `json:"takenPictures,omitempty"`
 }
 
 // Raw is a point as recorded, or the Value of a bucket: an enum's state held
@@ -176,6 +178,9 @@ func (s *Store) points(q Query, now int64) (Answer, error) {
 		if a.LiveViews, err = s.liveViews(q); err != nil {
 			return Answer{}, err
 		}
+		if a.TakenPictures, err = s.takenPictures(q); err != nil {
+			return Answer{}, err
+		}
 	}
 	return a, nil
 }
@@ -209,21 +214,27 @@ func (s *Store) markers(q Query) ([]home.CommandRecord, []home.RunEnd, error) {
 	return cs, rs, err
 }
 
-// liveViews reads the Live views over q's range of the cameras of the
-// Devices of q's Series.
-func (s *Store) liveViews(q Query) ([]LiveView, error) {
-	args := []any{q.To.UnixNano(), q.From.UnixNano()}
+// devices are the Devices of q's Series, as the keys of their Targets, and
+// as many SQL placeholders.
+func devices(q Query) (keys []any, in string) {
 	seen := map[home.Target]bool{}
 	for _, x := range q.Series {
 		if d := x.Ref.Target.Device(); d != "" && !seen[home.TargetDevice(d, "")] {
 			seen[home.TargetDevice(d, "")] = true
-			args = append(args, home.TargetDevice(d, "").Key())
+			keys = append(keys, home.TargetDevice(d, "").Key())
 		}
 	}
-	if len(seen) == 0 {
+	return keys, strings.TrimPrefix(strings.Repeat(",?", len(keys)), ",")
+}
+
+// liveViews reads the Live views over q's range of the cameras of the
+// Devices of q's Series.
+func (s *Store) liveViews(q Query) ([]LiveView, error) {
+	keys, in := devices(q)
+	if len(keys) == 0 {
 		return nil, nil
 	}
-	in := strings.TrimPrefix(strings.Repeat(",?", len(seen)), ",")
+	args := append([]any{q.To.UnixNano(), q.From.UnixNano()}, keys...)
 	rows, err := s.db.Query(`SELECT target, start, "end", origin FROM live_views WHERE start <= ? AND "end" >= ? AND device IN (`+in+`) ORDER BY start`, args...)
 	if err != nil {
 		return nil, err
@@ -246,6 +257,38 @@ func (s *Store) liveViews(q Query) ([]LiveView, error) {
 		vs = append(vs, v)
 	}
 	return vs, rows.Err()
+}
+
+// takenPictures reads the Pictures taken on demand over q's range by the
+// cameras of the Devices of q's Series.
+func (s *Store) takenPictures(q Query) ([]TakenPicture, error) {
+	keys, in := devices(q)
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	args := append([]any{q.From.UnixNano(), q.To.UnixNano()}, keys...)
+	rows, err := s.db.Query(`SELECT target, time, origin FROM taken_pictures WHERE time BETWEEN ? AND ? AND device IN (`+in+`) ORDER BY time`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ps []TakenPicture
+	for rows.Next() {
+		var target, origin string
+		var at int64
+		if err := rows.Scan(&target, &at, &origin); err != nil {
+			return nil, err
+		}
+		p := TakenPicture{Time: time.Unix(0, at)}
+		if p.Target, err = home.ParseTarget(target); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(origin), &p.Origin); err != nil {
+			return nil, err
+		}
+		ps = append(ps, p)
+	}
+	return ps, rows.Err()
 }
 
 func key(r home.Ref) seriesKey {

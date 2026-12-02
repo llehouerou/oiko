@@ -104,7 +104,7 @@ Momentary occurrence emitted by a stateless Capability, such as a button press. 
 _Avoid_: action, click
 
 **Picture**:
-The latest still image a camera Function has, with when it was taken, read without waking the camera. Never a Value: it is fetched when shown and never recorded.
+The latest still image a camera Function has, with when it was taken, read without waking the camera. A Member or an Admin may have the camera take a new one, which wakes it: once a minute at most, the one just taken being served in between, and each one taken is recorded in the camera's History with its Origin. Never a Value: it is fetched when shown, kept in memory only, and never recorded as an image.
 _Avoid_: snapshot, still, thumbnail, last image
 
 **Live view**:
@@ -132,7 +132,7 @@ Numbered record that something happened in Oiko: a new Value, an Event, an Avail
 _Avoid_: Event (reserved for button presses), Notification (reserved for an Automation's messages), message, change
 
 **History**:
-Recorded past of a Target: its Values, Events and Availability, and a camera's Live views, kept indefinitely from the first thing Oiko records of it until the Target is deleted. Every Value is recorded whole on each change, never on a refresh, and holds until the next one is recorded; a Replayed Value only when it differs from the last one recorded. It never invents a Value: what Oiko did not record is a Gap, and a Device offline or unknown shows in its Availability. Replace carries the new hardware's History over to the kept Device; a Capability that disappears keeps its History, which no longer grows. A Trace tells what one Run did; a History tells what a Target went through.
+Recorded past of a Target: its Values, Events and Availability, and a camera's Live views and Pictures taken, kept indefinitely from the first thing Oiko records of it until the Target is deleted. Every Value is recorded whole on each change, never on a refresh, and holds until the next one is recorded; a Replayed Value only when it differs from the last one recorded. It never invents a Value: what Oiko did not record is a Gap, and a Device offline or unknown shows in its Availability. Replace carries the new hardware's History over to the kept Device; a Capability that disappears keeps its History, which no longer grows. A Trace tells what one Run did; a History tells what a Target went through.
 _Avoid_: Recorder, Log, Series
 
 **Gap**:

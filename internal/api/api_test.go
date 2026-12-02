@@ -80,7 +80,7 @@ func handlerIn(t *testing.T, dir string, public *url.URL, now func() time.Time) 
 	// write must wait for it (eventually, enabled), or it fails every run.
 	go func() { time.Sleep(lag); e.Run(ctx) }()
 	go func() { time.Sleep(lag); store.Run(ctx); close(stored) }()
-	return h, acc, Handler(h, e, store, camera.New(h, store.LiveView), acc, dash, build.Build{}, "binary", release.New(build.Build{}), nil, public, static)
+	return h, acc, Handler(h, e, store, camera.New(h, store), acc, dash, build.Build{}, "binary", release.New(build.Build{}), nil, public, static)
 }
 
 // server serves handlerAt(t, nil), and does requests on it as Alice, its

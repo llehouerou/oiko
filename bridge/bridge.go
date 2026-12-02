@@ -77,6 +77,18 @@ type Picture struct {
 	Taken       time.Time // when the camera took it
 }
 
+// PictureTaker is implemented by a Bridge whose cameras take a Picture on
+// demand (ADR 0058). Oiko finds it by a type assertion on the Bridge, beside
+// Cameras.
+type PictureTaker interface {
+	// TakePicture has camera Function function of the Device at address take
+	// a still image now, waking it if it sleeps, and returns it once taken.
+	// Oiko asks one camera once at a time, once a minute at most, and gives
+	// up when ctx ends, 30 s at most. It logs the errors: they must not hold
+	// a URL that gives the image to whoever reads it.
+	TakePicture(ctx context.Context, address, function string) (Picture, error)
+}
+
 // Recordings is implemented by a Bridge whose cameras' system keeps
 // Recordings: the clips it recorded by itself (ADR 0038). Oiko keeps none of
 // them; it finds this interface by a type assertion on the Bridge, beside

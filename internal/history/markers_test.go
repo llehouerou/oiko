@@ -84,7 +84,7 @@ func TestFormat3AddsLiveViews(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`DROP TABLE live_views; PRAGMA user_version = 2`); err != nil {
+	if _, err := db.Exec(`DROP TABLE live_views; DROP TABLE taken_pictures; PRAGMA user_version = 2`); err != nil {
 		t.Fatal(err)
 	}
 	db.Close()
@@ -98,5 +98,50 @@ func TestFormat3AddsLiveViews(t *testing.T) {
 	var n int
 	if err := s.db.QueryRow(`SELECT count(*) FROM live_views`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("live views: %d, %v; want the one recorded", n, err)
+	}
+}
+
+func TestTakenPicturesShowInTheHistoryOfTheirDevicesFunctions(t *testing.T) {
+	s := open(t)
+	now := time.Now().Truncate(time.Millisecond)
+	garden := home.TargetDevice("garden", "camera")
+	assistant := home.Origin{Program: "assistant"}
+	s.TakenPicture(TakenPicture{Target: garden, Origin: assistant, Time: now.Add(-time.Minute)})
+	s.TakenPicture(TakenPicture{Target: garden, Origin: assistant, Time: now.Add(-2 * time.Hour)})           // out of range
+	s.TakenPicture(TakenPicture{Target: home.TargetDevice("porch", "camera"), Origin: assistant, Time: now}) // another Device
+	written(s)
+
+	motion := Series{Ref: home.TargetDevice("garden", "occupancy").Ref("occupancy"), Type: home.Binary}
+	a, err := s.Points(Query{From: now.Add(-time.Hour), To: now.Add(time.Hour), Points: 100, Series: []Series{motion}, Markers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.TakenPictures) != 1 || a.TakenPictures[0].Target != garden || a.TakenPictures[0].Origin != assistant ||
+		!a.TakenPictures[0].Time.Equal(now.Add(-time.Minute)) {
+		t.Errorf("taken pictures = %+v, want the garden's in range", a.TakenPictures)
+	}
+}
+
+func TestFormat4AddsTakenPictures(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.db")
+	create(t, path)
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DROP TABLE taken_pictures; PRAGMA user_version = 3`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.TakenPicture(TakenPicture{Target: home.TargetDevice("garden", "camera"), Time: time.Now()})
+	written(s)
+	var n int
+	if err := s.db.QueryRow(`SELECT count(*) FROM taken_pictures`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("taken pictures: %d, %v; want the one recorded", n, err)
 	}
 }

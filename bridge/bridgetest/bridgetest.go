@@ -193,6 +193,22 @@ func (h *Home) Picture(address, function string) (bridge.Picture, error) {
 	return cameras.Picture(context.Background(), native, function)
 }
 
+// TakePicture has camera Function function of the Device at address take a
+// Picture as Oiko does, through the Bridge's bridge.PictureTaker: refused
+// (ErrRefused) as Picture is, or when the Bridge takes no Pictures; else what
+// TakePicture returned.
+func (h *Home) TakePicture(address, function string) (bridge.Picture, error) {
+	id, ok := device(h.snapshot(), address)
+	if !ok {
+		return bridge.Picture{}, fmt.Errorf("%w: no Device at %s", ErrRefused, address)
+	}
+	taker, native, err := home.CameraBridge[bridge.PictureTaker](h.h, home.TargetDevice(id, function))
+	if err != nil {
+		return bridge.Picture{}, fmt.Errorf("%w: %w", ErrRefused, err)
+	}
+	return taker.TakePicture(context.Background(), native, function)
+}
+
 // Recordings lists the Recordings of camera Function function of the Device
 // at address within [from, to] as Oiko does, through the Bridge's
 // bridge.Recordings: refused (ErrRefused) as Picture is, or when the Bridge

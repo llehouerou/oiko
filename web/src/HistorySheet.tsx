@@ -52,7 +52,7 @@ import {
 import { Periods } from './Periods'
 import { useCatalogue, useNow } from './store'
 import { api, useAllows } from './access'
-import type { Capability, CommandRecord, LiveView, Recording, Ref, RunEnd, Target } from './types'
+import type { Capability, CommandRecord, LiveView, Recording, Ref, RunEnd, TakenPicture, Target } from './types'
 import { watchedFor } from './liveview'
 import { cameraOf, describeRecording } from './recordings'
 import { RecordingList, useRecordings } from './RecordingList'
@@ -423,12 +423,13 @@ function useDescribe() {
       return `${automation(r.automation)} · ${trigger} → ${result}`
     },
     liveView: (v: LiveView) => ['Live view', byWhom(v.origin, identities, automation), watchedFor(Date.parse(v.end) - Date.parse(v.start))].join(' · '),
+    picture: (p: TakenPicture) => ['Picture taken', byWhom(p.origin, identities, automation)].join(' · '),
   }
 }
 
 // markers are the Commands and Runs loaded on the Targets of series, linked to
-// their Run's Trace, the Live views and Recordings of the cameras of their
-// Devices, and the Events of series: one each, or a bucket's count.
+// their Run's Trace, the Live views, Pictures taken and Recordings of the
+// cameras of their Devices, and the Events of series: one each, or a bucket's count.
 function markers(loaded: Loaded, recordings: Recording[], series: { ref: Ref; cap: Capability }[], describe: ReturnType<typeof useDescribe>): Marker[] {
   const trace = (automation: string, run: string) => `#automations/${automation}/${run}`
   const ofSeries = (t: Target) => series.some((s) => s.ref.target === t)
@@ -445,6 +446,9 @@ function markers(loaded: Loaded, recordings: Recording[], series: { ref: Ref; ca
     ...loaded.liveViews
       .filter((v) => series.some((s) => owner(s.ref.target) === owner(v.target)))
       .map((v): Marker => ({ t: Date.parse(v.start), n: 1, kind: 'liveView', text: describe.liveView(v) })),
+    ...loaded.takenPictures
+      .filter((p) => series.some((s) => owner(s.ref.target) === owner(p.target)))
+      .map((p): Marker => ({ t: Date.parse(p.time), n: 1, kind: 'picture', text: describe.picture(p) })),
     ...recordings.map((r): Marker => ({ t: Date.parse(r.start), n: 1, kind: 'recording', text: describeRecording(r) })),
     ...series
       .filter(({ cap }) => cap.stateless)

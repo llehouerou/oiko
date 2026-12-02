@@ -26,3 +26,25 @@ func picture(cams *camera.Cameras) http.HandlerFunc {
 		http.ServeContent(w, r, "", pic.Taken, bytes.NewReader(pic.Data))
 	}
 }
+
+// takePicture answers a POST of {"target"} with a Picture the camera takes
+// now, or took within the last minute (ADR 0058), with when it was taken as
+// its Last-Modified.
+func takePicture(cams *camera.Cameras) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Target home.Target `json:"target"`
+		}
+		if !decode(w, r, &req) {
+			return
+		}
+		pic, err := cams.TakePicture(r.Context(), req.Target, origin(r))
+		if err != nil {
+			reply(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", pic.ContentType)
+		w.Header().Set("Last-Modified", pic.Taken.UTC().Format(http.TimeFormat))
+		w.Write(pic.Data)
+	}
+}

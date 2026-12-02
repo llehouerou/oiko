@@ -395,6 +395,10 @@ A camera is a Function of kind `camera`, which may have no Capability. Its Bridg
 so it must never wake the camera, and the URL of a Live view, RTSP, which Oiko plays as H.264 and
 AAC without transcoding ([ADR 0036](adr/0036-cameras-a-picture-and-a-live-view-relayed-by-oiko.md)).
 
+When the camera can take a still image on demand, implement
+[`bridge.PictureTaker`][PictureTaker] too: a Member has it take a Picture now, waking it, once a
+minute at most ([ADR 0058](adr/0058-a-camera-takes-a-picture-on-demand-for-a-member.md)).
+
 When the camera's system keeps Recordings of its own, implement
 [`bridge.Recordings`][Recordings] too: Oiko lists them and relays their video, keeping none
 ([ADR 0038](adr/0038-recordings-stay-with-the-cameras-system-oiko-lists-and-relays-them.md)).
@@ -404,7 +408,8 @@ Capability, as of its Start
 start an Automation, and a Notification can carry its video.
 
 Oiko logs the errors of these methods: never put a URL that grants the media in one. Test them
-with [`Home.Picture`][Home.Picture], [`Home.Recordings`][Home.Recordings] and
+with [`Home.Picture`][Home.Picture], [`Home.TakePicture`][Home.TakePicture],
+[`Home.Recordings`][Home.Recordings] and
 [`Home.RecordingMedia`][Home.RecordingMedia].
 
 The reference is [oiko-arlo][arlo], cameras with Recordings in Arlo's cloud.
@@ -525,6 +530,7 @@ The guide gives the why and the when; the godoc gives the contract, and stays th
 [Function]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge#Function
 [Module]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge#Module
 [Port]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge#Port
+[PictureTaker]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge#PictureTaker
 [RecordingEvent]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge#RecordingEvent
 [Recordings]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge#Recordings
 [Register]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge#Register
@@ -535,6 +541,7 @@ The guide gives the why and the when; the godoc gives the contract, and stays th
 [Home.Picture]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge/bridgetest#Home.Picture
 [Home.RecordingMedia]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge/bridgetest#Home.RecordingMedia
 [Home.Recordings]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge/bridgetest#Home.Recordings
+[Home.TakePicture]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge/bridgetest#Home.TakePicture
 [store]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge/store
 [store.Format]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge/store#Format
 [store.Load]: https://pkg.go.dev/github.com/llehouerou/oiko/bridge/store#Load

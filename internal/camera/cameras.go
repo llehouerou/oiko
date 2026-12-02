@@ -37,19 +37,32 @@ var (
 	// pictureFor is how long a camera's Picture is kept, so that many screens
 	// reach its Bridge once a minute at most (ADR 0036).
 	pictureFor = time.Minute
+	// takenFor is how long a Picture a camera took on demand is served
+	// instead of taking another (ADR 0058).
+	takenFor = time.Minute
+	// takingFor bounds the taking of a Picture.
+	takingFor = 30 * time.Second
 )
+
+// Recorder records in a camera's History, without waiting, what was done
+// with it: the history.Store.
+type Recorder interface {
+	LiveView(history.LiveView)
+	TakenPicture(history.TakenPicture)
+}
 
 // Cameras are the home's cameras as Oiko serves them, whoever asks.
 type Cameras struct {
 	h      *home.Home
 	relay  *relay
-	record func(history.LiveView)
+	record Recorder
 
 	// ponytail: screens missing a Picture at the same moment each reach the
 	// Bridge; one fetch per camera in flight if many Kiosks ever refresh in
 	// step.
-	mu   sync.Mutex
-	kept map[home.Target]keptPicture // only Pictures a Bridge gave: as many as the cameras
+	mu    sync.Mutex
+	kept  map[home.Target]keptPicture // only Pictures a Bridge gave: as many as the cameras
+	taken map[home.Target]*taken      // only cameras that took a Picture
 }
 
 type keptPicture struct {
@@ -57,9 +70,17 @@ type keptPicture struct {
 	until time.Time
 }
 
-// New serves the cameras of h, handing each Live view to record once it
-// ended; record must return at once.
-func New(h *home.Home, record func(history.LiveView)) *Cameras {
+// taken is the last Picture a camera took on demand, and when; its mutex is
+// held while it takes one.
+type taken struct {
+	mu sync.Mutex
+	bridge.Picture
+	at time.Time
+}
+
+// New serves the cameras of h, recording in record each Live view once it
+// ended and each Picture taken.
+func New(h *home.Home, record Recorder) *Cameras {
 	return &Cameras{
 		h: h,
 		relay: newRelay(func(ctx context.Context, t home.Target) (string, error) {
@@ -71,6 +92,7 @@ func New(h *home.Home, record func(history.LiveView)) *Cameras {
 		}),
 		record: record,
 		kept:   map[home.Target]keptPicture{},
+		taken:  map[home.Target]*taken{},
 	}
 }
 
@@ -97,6 +119,39 @@ func (c *Cameras) Picture(ctx context.Context, t home.Target) (bridge.Picture, e
 	c.mu.Lock()
 	c.kept[t] = keptPicture{pic, time.Now().Add(pictureFor)}
 	c.mu.Unlock()
+	return pic, nil
+}
+
+// TakePicture has camera Function t take a Picture now for by, waking it,
+// and records it in its History. Within takenFor of the last one it took,
+// that one is served instead, unrecorded (ADR 0058). It is refused with
+// home.ErrNotFound when t is no camera or its Bridge takes no Pictures,
+// home.ErrBridgeOffline, or ErrNoAnswer.
+func (c *Cameras) TakePicture(ctx context.Context, t home.Target, by home.Origin) (bridge.Picture, error) {
+	taker, address, err := home.CameraBridge[bridge.PictureTaker](c.h, t)
+	if err != nil {
+		return bridge.Picture{}, err
+	}
+	c.mu.Lock()
+	last := c.taken[t]
+	if last == nil {
+		last = &taken{}
+		c.taken[t] = last
+	}
+	c.mu.Unlock()
+	last.mu.Lock() // one at a time: whoever waits is served the one just taken
+	defer last.mu.Unlock()
+	if time.Since(last.at) < takenFor {
+		return last.Picture, nil
+	}
+	taking, cancel := context.WithTimeout(ctx, takingFor)
+	defer cancel()
+	pic, err := taker.TakePicture(taking, address, t.Function())
+	if err != nil {
+		return bridge.Picture{}, failed(ctx, "taking a Picture", t, err) // ctx: past takingFor is no answer
+	}
+	last.Picture, last.at = pic, time.Now()
+	c.record.TakenPicture(history.TakenPicture{Target: t, Origin: by, Time: last.at})
 	return pic, nil
 }
 
@@ -141,7 +196,7 @@ func (c *Cameras) Watch(ctx context.Context, t home.Target, by home.Origin) (*Li
 	}()
 	l.close = sync.OnceFunc(func() {
 		cancel()
-		c.record(history.LiveView{Target: t, Origin: by, Start: start, End: time.Now()})
+		c.record.LiveView(history.LiveView{Target: t, Origin: by, Start: start, End: time.Now()})
 	})
 	return l, nil
 }

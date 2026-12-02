@@ -162,6 +162,13 @@ export interface LiveView {
   end: string
 }
 
+// Mirrors history.TakenPicture: who had a camera take a Picture, and when.
+export interface TakenPicture {
+  target: Target
+  origin: Origin
+  time: string
+}
+
 // A Recording as /api/recordings lists it: its duration in ms.
 export interface Recording {
   id: string
