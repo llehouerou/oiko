@@ -44,7 +44,9 @@ func takePicture(cams *camera.Cameras) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", pic.ContentType)
-		w.Header().Set("Last-Modified", pic.Taken.UTC().Format(http.TimeFormat))
+		if !pic.Taken.IsZero() { // as http.ServeContent does for GET
+			w.Header().Set("Last-Modified", pic.Taken.UTC().Format(http.TimeFormat))
+		}
 		w.Write(pic.Data)
 	}
 }
