@@ -381,9 +381,24 @@ func (h *Home) syncAggregateAvailability() {
 	}
 }
 
+// lastReportedOffline is whether d's Device was last reported offline, which
+// holds through its Bridge's outage, unlike its effective Availability: an
+// outage flips no Aggregate (ADR 0060). Callers hold h.mu.
+func (h *Home) lastReportedOffline(d direct) bool {
+	return h.availability[d.target().Device()] == Offline
+}
+
+// allOffline is whether a counts members and each was last reported offline:
+// it then keeps its Values. Callers hold h.mu.
+func (h *Home) allOffline(a *Aggregate) bool {
+	ms := h.countedMembers(a)
+	return len(ms) > 0 && !slices.ContainsFunc(ms, func(d direct) bool { return !h.lastReportedOffline(d) })
+}
+
 // aggregateValue derives Capability key of a from the Values of the counted
-// Functions it resolves to, ignoring those without one. Only binary and
-// numeric Capabilities have a Value. A settable numeric one (a light's
+// Functions it resolves to, ignoring those without one and, unless it is a
+// counter, whose last total still stands, those last reported offline. Only
+// binary and numeric Capabilities have a Value. A settable numeric one (a light's
 // brightness) counts only the members switched on, all of them if none is:
 // an off light's brightness is not what the room shows. The Value's time is
 // the latest member's; a binary one's Since comes from its members'
@@ -393,12 +408,15 @@ func (h *Home) aggregateValue(a *Aggregate, key string) (Value, bool) {
 	if i < 0 {
 		return Value{}, false
 	}
-	typ := a.Capabilities[i].Type
+	typ, counter := a.Capabilities[i].Type, a.Capabilities[i].Counter
 	adjusts := typ == Numeric && a.Capabilities[i].Access.Settable
 	var at time.Time
 	var bs []Value
 	var fs, fsOn []float64
 	for _, d := range h.countedMembers(a) {
+		if !counter && h.lastReportedOffline(d) {
+			continue
+		}
 		v, ok := h.values[d.target().Ref(key)]
 		_, isBool := v.Data.(bool)
 		f, isNum := v.Data.(float64)
@@ -463,24 +481,34 @@ func heldSince(members []Value, on, earliest bool) time.Time {
 	return since
 }
 
-// held gives v, an Aggregate Value just derived, a Since if it has none: the
-// old one's if its Data is the same, otherwise its time.
-func held(v, old Value, had bool) Value {
-	if v.Since.IsZero() {
+// held gives v, an Aggregate Value of a just derived, a Since if it has none:
+// the old one's if its Data is the same, otherwise its time. While a leaves an
+// offline member out, a Since does not move back: a may have taken its Data
+// when that member dropped out, whatever the others held before. Callers hold
+// h.mu.
+func (h *Home) held(a *Aggregate, v, old Value, had bool) Value {
+	same := had && Equal(old.Data, v.Data)
+	switch {
+	case v.Since.IsZero():
 		v.Since = v.At
-		if had && Equal(old.Data, v.Data) {
+		if same {
 			v.Since = old.Since
 		}
+	case same && v.Since.Before(old.Since) && slices.ContainsFunc(h.countedMembers(a), h.lastReportedOffline):
+		v.Since = old.Since
 	}
 	return v
 }
 
 // syncAggregateValues recomputes every Aggregate Value from the members'
-// current Values, announcing those that changed, and as a refresh those that
-// held for another time: a member joined or left. A Capability of a remaining
-// Aggregate that loses its Value is announced as a change without Value.
-// Callers hold h.mu.
-func (h *Home) syncAggregateValues() {
+// current Values, announcing those that changed, as replayed state if initial,
+// and as a refresh those that held for another time: a member joined, left,
+// went offline or came back. A change took place now, whatever time its
+// members' Values have, unless it is replayed state. A Capability of a
+// remaining Aggregate that loses its Value is announced as a change without
+// Value, but an Aggregate whose members are all offline keeps it. Callers hold
+// h.mu.
+func (h *Home) syncAggregateValues(initial bool) {
 	old := map[Ref]Value{}
 	for ref, v := range h.values {
 		if ref.Target.Aggregate() != "" {
@@ -488,12 +516,16 @@ func (h *Home) syncAggregateValues() {
 			delete(h.values, ref)
 		}
 	}
+	now := time.Now()
 	for _, a := range h.aggregateList() {
 		for _, c := range a.Capabilities {
 			ref := TargetAggregate(a.ID).Ref(c.Key)
 			prev, had := old[ref]
 			v, ok := h.aggregateValue(&a, c.Key)
-			v = held(v, prev, had)
+			if !ok && had && h.allOffline(&a) {
+				v, ok = prev, true
+			}
+			v = h.held(&a, v, prev, had)
 			switch {
 			case !ok && had:
 				h.emit(Update{Kind: ValueChanged, Ref: &ref})
@@ -505,8 +537,11 @@ func (h *Home) syncAggregateValues() {
 				h.values[ref] = prev
 				h.emit(Update{Kind: ValueRefreshed, Ref: &ref, Value: &prev})
 			default:
+				if had && !initial {
+					v.At, v.Since = now, now
+				}
 				h.values[ref] = v
-				h.emit(Update{Kind: ValueChanged, Ref: &ref, Value: &v, Initial: !had})
+				h.emit(Update{Kind: ValueChanged, Ref: &ref, Value: &v, Initial: initial || !had})
 			}
 		}
 	}
@@ -548,14 +583,15 @@ func (h *Home) reportToAggregates(rs []recorded, at time.Time) {
 	}
 	for _, t := range touched {
 		ref := t.ref
-		v, ok := h.aggregateValue(h.aggregates[ref.Target.Aggregate()], ref.Capability)
+		a := h.aggregates[ref.Target.Aggregate()]
+		v, ok := h.aggregateValue(a, ref.Capability)
 		if !ok {
 			continue
 		}
 		v.At = at
 		kind := ValueChanged
 		old, had := h.values[ref]
-		v = held(v, old, had)
+		v = h.held(a, v, old, had)
 		if had && Equal(old.Data, v.Data) {
 			kind = ValueRefreshed
 		}

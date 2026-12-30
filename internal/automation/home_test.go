@@ -421,3 +421,66 @@ func TestBurstOf1000ReportsLosesNoTrigger(t *testing.T) {
 		t.Errorf("%d Commands for 1000 presses", n)
 	}
 }
+
+// A sensor whose batteries are out stays "occupied" for ever: once offline, its
+// Aggregate no longer counts it, and another sensor triggers again (ADR 0060).
+func TestADeadSensorStuckOccupiedDoesNotBlockItsAggregate(t *testing.T) {
+	c, lamp, _ := realHome(t)
+	sensor := []bridge.Function{{Key: "occupancy", Kind: "occupancy", Capabilities: []home.Capability{
+		{Key: "occupancy", Type: home.Binary, Access: home.Access{Observable: true}},
+	}}}
+	c.z.SyncDevices(append(slices.Clone(described),
+		bridge.Device{NativeAddress: "0xdead", Functions: sensor}, bridge.Device{NativeAddress: "0xalive", Functions: sensor}))
+	snap, _, cancel := c.Subscribe()
+	cancel()
+	var members []home.Target
+	for _, d := range snap.Devices {
+		if d.NativeAddress == "0xdead" || d.NativeAddress == "0xalive" {
+			members = append(members, home.TargetDevice(d.ID, "occupancy"))
+		}
+	}
+	motion, err := c.CreateAggregate("Motion", members, home.Any, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := New(c, []Document{doc("lamp on",
+		[]string{
+			fmt.Sprintf(`on valueTrigger {"target": "aggregate:%s", "capability": "occupancy", "op": "eq", "value": true}`, motion),
+			lampOn(lamp),
+		}, "on.out act.in")}, nil, nil)
+	seen := func(address string, on bool) {
+		c.z.Report(address, []bridge.Reading{{Function: "occupancy", Capability: "occupancy", Data: on}}, time.Now())
+		settle(e)
+	}
+	fired := func(step string, want int64) {
+		t.Helper()
+		settle(e)
+		if n := c.n.Load(); n != want {
+			t.Errorf("%s: %d Commands, want %d", step, n, want)
+		}
+	}
+
+	seen("0xdead", false)
+	seen("0xalive", false)
+	seen("0xdead", true)
+	fired("the dead one, before it dies", 1)
+	seen("0xalive", true)
+	seen("0xalive", false)
+	seen("0xalive", true)
+	fired("stuck true and not yet offline", 1)
+	seen("0xalive", false)
+	c.z.SetAvailability("0xdead", home.Offline)
+	fired("dropping it", 1)
+	seen("0xalive", true)
+	fired("the other sensor", 2)
+
+	// A Bridge outage, with the other sensor clear then occupied, flips nothing.
+	for _, on := range []bool{false, true} {
+		seen("0xalive", on)
+		n := c.n.Load()
+		c.z.SetOnline(false)
+		settle(e)
+		c.z.SetOnline(true)
+		fired("a Bridge outage", n)
+	}
+}

@@ -324,20 +324,32 @@ export function useValue(ref: Ref) {
   return useSyncExternalStore(subscribeTo(k), () => values.get(k))
 }
 
-// How many of refs are on, followed as each changes.
-export const useOnCount = (refs: Ref[]) => useDerived(refs, (vs) => vs.filter((v) => v?.data === true).length)
+// How many of refs are on, followed as each changes; those offline are left out, as their
+// Aggregate leaves them (ADR 0060).
+export function useOnCount(refs: Ref[]) {
+  const subscribe = useSubscribeAll(refs.flatMap((r) => [refKey(r), `availability|${owner(r.target)}`]).join('\n'))
+  return useSyncExternalStore(
+    subscribe,
+    () => refs.filter((r) => values.get(refKey(r))?.data === true && availability.get(owner(r.target)) !== 'offline').length,
+  )
+}
 
-// What derive makes of refs' Values, followed as each changes. It returns a primitive, so that an
-// equal result is the same snapshot.
-export function useDerived<T extends string | number | boolean | undefined>(refs: Ref[], derive: (vs: (Value | undefined)[]) => T): T {
-  const keys = refs.map(refKey).join('\n')
-  const subscribe = useCallback(
+// Subscribes to every one of keys, one per line.
+function useSubscribeAll(keys: string) {
+  return useCallback(
     (l: Listener) => {
       const offs = keys ? keys.split('\n').map((k) => subscribeTo(k)(l)) : []
       return () => offs.forEach((off) => off())
     },
     [keys],
   )
+}
+
+// What derive makes of refs' Values, followed as each changes. It returns a primitive, so that an
+// equal result is the same snapshot.
+export function useDerived<T extends string | number | boolean | undefined>(refs: Ref[], derive: (vs: (Value | undefined)[]) => T): T {
+  const keys = refs.map(refKey).join('\n')
+  const subscribe = useSubscribeAll(keys)
   return useSyncExternalStore(subscribe, () => derive(keys ? keys.split('\n').map((k) => values.get(k)) : []))
 }
 

@@ -12,7 +12,7 @@ import {
   mdiPowerPlug,
   mdiPowerPlugOutline,
 } from '@mdi/js'
-import { sendCommand, useCommand, useControl, useOnCount, useValue } from './store'
+import { sendCommand, useAvailability, useCommand, useControl, useOnCount, useValue } from './store'
 import type { Fn, Target } from './types'
 import { titleIfTruncated } from './truncated'
 import { display } from './controls'
@@ -67,7 +67,9 @@ export function BarTile({
   onMore?: () => void // what ⋯ and a long press open in place of its sheet: a Presence's own
 }) {
   const cap = fn.capabilities.find((c) => c.key === 'brightness' && c.access.settable && c.min != null && c.max != null)
-  const on = useValue({ target, capability: key })?.data === true
+  // offline, it shows neither on nor off: the last Value is not how it is now (ADR 0060)
+  const offline = useAvailability(target) === 'offline'
+  const on = useValue({ target, capability: key })?.data === true && !offline
   const powerCap = fn.capabilities.find((c) => c.key === 'power')
   const power = useValue({ target, capability: 'power' })?.data // a plug's, while on
   const command = useCommand(target)
@@ -128,7 +130,7 @@ export function BarTile({
     <>
       {[
         lit && group && `${litCount}/${members.length}`,
-        !lit ? offWord : cap && brightness !== undefined ? display(brightness, cap) : onWord,
+        !lit ? !offline && offWord : cap && brightness !== undefined ? display(brightness, cap) : onWord,
         lit && powerCap && power !== undefined && display(power, powerCap),
         note,
       ]

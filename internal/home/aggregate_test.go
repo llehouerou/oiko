@@ -520,7 +520,6 @@ func TestDetachedMemberIsNotCountedUntilItsHardwareReturns(t *testing.T) {
 	pair, _ := h.CreateAggregate("Veranda", ms, Any, "")
 	alone, _ := h.CreateAggregate("Seul", ms[:1], Any, "")
 	port(h).SetAvailability("0xm1", Online)
-	port(h).SetAvailability("0xm2", Offline)
 	occupied(h, "0xm1", true)
 	occupied(h, "0xm2", false)
 	savedBefore := onDisk(t, dir).aggregates
@@ -542,7 +541,7 @@ func TestDetachedMemberIsNotCountedUntilItsHardwareReturns(t *testing.T) {
 
 	port(h).SyncDevices([]bridge.Device{bulb, motion("0xm2"), motion("0xm3")}) // 0xm1 leaves the network
 	check("detached",
-		[]string{"value occupancy=false", "availability offline"},
+		[]string{"value occupancy=false", "availability unknown"},
 		[]string{"value occupancy none", "availability unknown"})
 
 	port(h).SyncDevices([]bridge.Device{bulb, motion("0xm1"), motion("0xm2"), motion("0xm3")}) // and rejoins
@@ -568,7 +567,6 @@ func TestMissingMemberFunctionIsIgnoredButKept(t *testing.T) {
 	ms := members(t, h, "0xm1", "0xm2")
 	id, _ := h.CreateAggregate("Veranda", ms, Any, "")
 	port(h).SetAvailability("0xm1", Online)
-	port(h).SetAvailability("0xm2", Offline)
 	occupied(h, "0xm1", true)
 	occupied(h, "0xm2", false)
 	savedBefore := onDisk(t, dir).aggregates
@@ -576,7 +574,7 @@ func TestMissingMemberFunctionIsIgnoredButKept(t *testing.T) {
 
 	// A re-interview finds 0xm1 no longer provides occupancy.
 	port(h).SyncDevices([]bridge.Device{bulb, thermometer("0xm1"), motion("0xm2"), motion("0xm3")})
-	want := []string{"value occupancy=false", "availability offline"}
+	want := []string{"value occupancy=false", "availability unknown"}
 	if got := about(drain(updates), id); !slices.Equal(got, want) {
 		t.Errorf("updates = %v, want %v", got, want)
 	}

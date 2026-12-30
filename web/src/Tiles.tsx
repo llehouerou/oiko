@@ -64,7 +64,8 @@ function TileOf({ tile, compact, hideName = false, onOpen, more = false }: TileP
       />
     )
   const props = { name, note, badges, dimmed, hideName, onOpen: onOpen && (() => onOpen()) }
-  if (shape.kind === 'camera') return <CameraTile {...props} target={shape.target} state={shape.state} />
+  // offline, its note says so: its state would say it a second time
+  if (shape.kind === 'camera') return <CameraTile {...props} target={shape.target} state={offline ? undefined : shape.state} />
   if (shape.kind !== 'controls') return <SensorTile {...props} shape={shape} />
   const header = (command?: ReactNode) => (
     <div className="min-w-0 select-none" {...longPress}>
@@ -100,12 +101,12 @@ function TileOf({ tile, compact, hideName = false, onOpen, more = false }: TileP
     <section className={`group/card relative space-y-3 rounded-xl bg-neutral-900 p-4 ${dimmed ? 'opacity-50' : ''}`}>
       {hideName && <More onOpen={onOpen && (() => onOpen())} />}
       {fns.length === 1 && only ? (
-        <FunctionControls {...only} heading={header} />
+        <FunctionControls {...only} heading={header} offline={offline} />
       ) : (
         <>
           {header()}
           {fns.map((f) => (
-            <FunctionControls key={f.target} {...f} heading={heading(f.fn)} />
+            <FunctionControls key={f.target} {...f} heading={heading(f.fn)} offline={offline} />
           ))}
         </>
       )}

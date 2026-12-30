@@ -23,7 +23,7 @@ import {
   mdiWifi,
   mdiWifiOff,
 } from '@mdi/js'
-import { sendCommand, useCommand, useControl, useLastEvent, useNow, useValue } from './store'
+import { sendCommand, useAvailability, useCommand, useControl, useLastEvent, useNow, useValue } from './store'
 import type { Capability, CommandState, Fn, Ref, Target } from './types'
 import { ColorPicker, display, format, RangeSlider, Switch, type HS } from './controls'
 import { Svg } from './icons'
@@ -94,15 +94,18 @@ const stateIcons: Record<string, [idle: string, active: string]> = {
 }
 
 // A state: whether it is active, its icon, and how long it has held, as Home tells it (an
-// Aggregate's from its members'). Motion that is on is "now".
+// Aggregate's from its members'). Motion that is on is "now". Offline, it says so and no more: the
+// last Value is not how it is now (ADR 0060).
 export function useHeld({ target, cap }: CapProps) {
   const value = useValue({ target, capability: cap.key })
+  const offline = useAvailability(target) === 'offline'
   const now = useNow()
-  const active = value?.data === true
+  const active = !offline && value?.data === true
   const [idle, lit] = stateIcons[cap.key] ?? [mdiMotionSensorOff, mdiMotionSensor]
-  const text = active && motion(cap) ? 'now' : value?.since ? age(value.since, now) : '?'
-  const word = active ? turns(cap)[0] : rests(cap)
-  return { active, icon: active ? lit : idle, text, word, title: `${cap.label} · ${value ? format(value.data) : 'unknown'}` }
+  const text = offline ? '' : active && motion(cap) ? 'now' : value?.since ? age(value.since, now) : '?'
+  const word = offline ? 'offline' : active ? turns(cap)[0] : rests(cap)
+  const title = `${cap.label} · ${offline ? 'offline' : value ? format(value.data) : 'unknown'}`
+  return { offline, active, icon: active ? lit : idle, text, word, title }
 }
 
 // A state as an Area's header tells its occupancy or doors: its icon, what it is, how long it has
@@ -124,8 +127,19 @@ export function StateText(props: CapProps) {
 
 // The controls of one Function: its main control and adjustments, its state,
 // readings and Events. Its toggles sit beside its heading, which shows the
-// Function's pending Command; settings and diagnostics live in the DevicePanel.
-export function FunctionControls({ target, fn, heading }: { target: Target; fn: Fn; heading?: (note: ReactNode) => ReactNode }) {
+// Function's pending Command; settings and diagnostics live in the DevicePanel. Offline, as a Tile
+// shows it, its state reads so and its toggles off (ADR 0060).
+export function FunctionControls({
+  target,
+  fn,
+  heading,
+  offline = false,
+}: {
+  target: Target
+  fn: Fn
+  heading?: (note: ReactNode) => ReactNode
+  offline?: boolean
+}) {
   const command = useCommand(target)
   const fade = fn.kind === 'light'
   const r = roles(fn)
@@ -143,12 +157,12 @@ export function FunctionControls({ target, fn, heading }: { target: Target; fn: 
         <div className="flex items-start justify-between gap-3">
           {heading(<CommandNote command={command} />)}
           {toggles.map((c) => (
-            <Toggle key={c.key} target={target} cap={c} />
+            <Toggle key={c.key} target={target} cap={c} offline={offline} />
           ))}
         </div>
       )}
       {readings.map((c) => (
-        <Reading key={c.key} target={target} cap={c} />
+        <Reading key={c.key} target={target} cap={c} offline={offline && c === r.state} />
       ))}
       {sliders.map((c) => (
         <Slider key={c.key} target={target} cap={c} fade={fade} />
@@ -213,9 +227,9 @@ export function HealthBadge(props: CapProps) {
   )
 }
 
-function Toggle(props: CapProps) {
-  const { target, cap } = props
-  const on = useValue(ref(props))?.data === true
+function Toggle(props: CapProps & { offline?: boolean }) {
+  const { target, cap, offline } = props
+  const on = useValue(ref(props))?.data === true && !offline
   return <Switch on={on} onChange={(v) => sendCommand(target, { [cap.key]: v })} label={cap.label} />
 }
 
@@ -275,16 +289,16 @@ function Select(props: CapProps) {
   )
 }
 
-export function Reading(props: CapProps) {
-  const { cap } = props
+export function Reading(props: CapProps & { offline?: boolean }) {
+  const { cap, offline } = props
   const value = useValue(ref(props))
   const now = useNow()
   return (
     <div className="flex items-baseline justify-between gap-2 text-sm">
       <span className="text-neutral-400">{cap.label}</span>
       <span>
-        {value ? format(value.data, cap.unit) : '—'}
-        {value && now - new Date(value.at).getTime() > STALE_AFTER && <span className="ml-2 text-xs text-amber-400/80">{age(value.at, now)}</span>}
+        {offline ? 'offline' : value ? format(value.data, cap.unit) : '—'}
+        {!offline && value && now - new Date(value.at).getTime() > STALE_AFTER && <span className="ml-2 text-xs text-amber-400/80">{age(value.at, now)}</span>}
       </span>
     </div>
   )

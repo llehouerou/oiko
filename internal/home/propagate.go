@@ -38,14 +38,14 @@ func (h *Home) followValues(rs []recorded, at time.Time) {
 // home is known, that is while its Bridges replay: a Bridge may report its
 // retained state before it says it is online. Callers hold h.mu.
 func (h *Home) followAll(initial bool) {
-	h.syncAggregateValues()
-	h.syncAggregateAvailability()
 	h.checkKnown()
 	select {
 	case <-h.known:
 	default:
 		initial = true
 	}
+	h.syncAggregateValues(initial)
+	h.syncAggregateAvailability()
 	for id := range h.presences {
 		h.followRule(id, initial)
 	}

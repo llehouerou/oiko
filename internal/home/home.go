@@ -389,7 +389,7 @@ func fromSaved(dir string, s saved, history func(CommandRecord)) *Home {
 		}
 	}
 	h.deriveAll()                 // once all are loaded: nested ones resolve through each other
-	h.syncAggregateValues()       // from the Flags' Values
+	h.syncAggregateValues(true)   // from the Flags' Values
 	h.syncAggregateAvailability() // unknown until the Bridge is online, unless made of Flags or Presences
 	return h
 }
@@ -601,8 +601,9 @@ func (p *Port) SetAvailability(address string, a Availability) {
 	h.availability[id] = a
 	if after := h.effectiveAvailability(id); after != before {
 		h.emit(Update{Kind: AvailabilityChanged, Target: TargetDevice(id, ""), Availability: after})
-		h.followAll(false)
 	}
+	// Even while its Bridge is offline: Aggregates read what was last reported.
+	h.followAll(false)
 }
 
 // Report records Values and Events reported for the Device at address, and
