@@ -77,3 +77,18 @@ Sun triggers need the home's location, written by hand in `data/config.json`:
 
 Automations send Notifications to one Telegram chat through a bot:
 `{"telegram": {"tokenFile": "…", "chatIdFile": "…"}}` in `data/config.json`.
+
+A notify Step may put one button under its Notification. **Anyone in that chat can press it**,
+and each press starts a Run of the Automation from the Step's `pressed` output: guard it with
+conditions as the situation requires. For buttons:
+
+- The chat id is its number. With an `@name`, Notifications are sent without their button.
+- While an enabled Automation has a button, Oiko reads the bot by long polling. Telegram allows
+  one reader per bot: give Oiko a bot of its own if another program reads this one, or if it has
+  a webhook. Without a button, Oiko only sends.
+- Once a press has run, the button is removed from that message, unless the Run did nothing (it
+  issued no Command and sent no Notification, as when a condition stops it): press again if need
+  be. A press that could not run, such as one of a disabled Automation or one made while Oiko is
+  starting, leaves it there too.
+- A press Oiko reads after being away (stopped, or cut off from Telegram for more than a minute)
+  is not run, as it may be hours old: press again.

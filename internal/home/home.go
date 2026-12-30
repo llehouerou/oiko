@@ -119,7 +119,7 @@ type RunEnd struct {
 
 // Trigger is what started a Run.
 type Trigger struct {
-	Step       string    `json:"step"` // the trigger, or the timing Step whose deadline came due
+	Step       string    `json:"step"` // the trigger, the timing Step whose deadline came due, or the notify Step whose button was pressed
 	Kind       string    `json:"kind"`
 	Target     Target    `json:"target"`
 	Capability string    `json:"capability"`

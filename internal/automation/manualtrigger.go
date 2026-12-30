@@ -34,10 +34,16 @@ func (e *Engine) Trigger(id, step string, by home.Origin) (home.RunEnd, error) {
 	case a.doc.Steps[j].Kind != manualTrigger:
 		return home.RunEnd{}, fmt.Errorf("%w: step %q is not a manual trigger", home.ErrInvalid, step)
 	}
+	return e.runAsked(a, j, 0, home.Trigger{Time: e.now(), By: &by})
+}
+
+// runAsked starts a Run someone asked for, from output out of Step i of a, or
+// says why a does not run. Callers hold e.mu.
+func (e *Engine) runAsked(a *automation, i, out int, tg home.Trigger) (home.RunEnd, error) {
 	if s := a.status(); s.Status != home.AutomationEnabled {
 		return home.RunEnd{}, fmt.Errorf("%w: it is %s", home.ErrNotRunning, s.Status)
 	}
-	end, ok := e.run(a, j, 0, home.Trigger{Time: e.now(), By: &by})
+	end, ok := e.run(a, i, out, tg)
 	if !ok {
 		return home.RunEnd{}, fmt.Errorf("%w: it is %s", home.ErrNotRunning, home.AutomationRunaway)
 	}

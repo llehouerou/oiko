@@ -30,7 +30,7 @@ const (
 
 // kindSpec is a Step kind: its handles, by name, and how its params compile.
 // A kind without inputs is a trigger: it starts Runs. A Code Step declares
-// its outputs in its params.
+// its outputs in its params, and a notify Step's button adds one.
 type kindSpec struct {
 	inputs, outputs []string
 	parse           func(s *step, raw json.RawMessage, place *Place) error
@@ -49,7 +49,7 @@ var kinds = map[string]kindSpec{
 	cooldown:            {inputs: []string{"in"}, outputs: []string{"out"}, parse: with(parseCooldown)},
 	presenceSimulation:  {inputs: []string{"enable", "disable"}, outputs: []string{"on", "off"}, parse: with(parsePresenceSimulation)},
 	command:             {inputs: []string{"in"}, outputs: []string{"then"}, parse: with(parseCommand)},
-	notify:              {inputs: []string{"in"}, outputs: []string{"then"}, parse: with(parseNotify)},
+	notify:              {inputs: []string{"in"}, parse: with(parseNotify)},
 	code:                {inputs: []string{"run"}, parse: with(parseCode)},
 }
 

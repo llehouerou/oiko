@@ -50,8 +50,9 @@ export function setting(targets: Catalogue, t: Target, key: string, v: unknown) 
 }
 
 // What happened to start a Run, if it happened to a target: its Value, the
-// Event it emitted, or its Availability.
+// Event it emitted, or its Availability; or the press of a notify Step's button.
 function happened(tg: RunTrigger, targets: Catalogue): string | undefined {
+  if (tg.kind === 'notify') return 'button pressed'
   if (tg.target && tg.kind === 'availabilityTrigger') return `${targets.name(tg.target)}: ${show(tg.value)}`
   if (!tg.target || !tg.capability) return undefined
   const what = tg.kind === 'eventTrigger' ? show(tg.value) : setting(targets, tg.target, tg.capability, tg.value)
@@ -61,7 +62,10 @@ function happened(tg: RunTrigger, targets: Catalogue): string | undefined {
 // What a Run shows in the drawer: what started it, and what it did.
 export function runSummary(r: RunEnd, targets: Catalogue, stepName: (id: string) => string) {
   const did = { acted: r.commands ? `${r.commands} command${r.commands > 1 ? 's' : ''}` : 'notified', nothing: 'nothing to do', error: 'error' }
-  return { trigger: happened(r.trigger, targets) ?? stepName(r.trigger.step), result: did[r.outcome] }
+  const what = happened(r.trigger, targets)
+  // A pressed button says nothing of which one: its Step does.
+  const trigger = r.trigger.kind === 'notify' ? `${stepName(r.trigger.step)}: ${what}` : (what ?? stepName(r.trigger.step))
+  return { trigger, result: did[r.outcome] }
 }
 
 // evidence is what Step r shows for Run t, one line per fact: what happened

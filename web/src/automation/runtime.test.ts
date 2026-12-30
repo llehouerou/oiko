@@ -191,3 +191,11 @@ describe('Command history', () => {
     expect(mergeCommands(kept, { id: '', target: 'device:d/f', status: 'failed' })).toEqual(kept)
   })
 })
+
+test('a Run started by a button names the Step whose button was pressed', () => {
+  const trigger = { step: 'tell', kind: 'notify', target: '', capability: '', value: null, time: '2026-09-28T20:00:00Z' }
+  expect(runSummary(run('r', trigger.time, { trigger }), options, () => 'Remind').trigger).toBe('Remind: button pressed')
+  const tell = { step: 'tell', fired: ['pressed'] }
+  const t: Trace = { run: 'r', automation: 'a', time: trigger.time, outcome: 'nothing', trigger, steps: [tell] }
+  expect(evidence(tell, t, options)[0]).toMatch(/ button pressed$/)
+})
