@@ -11,6 +11,7 @@ import { availabilityTrigger } from './availabilityTrigger'
 import { code } from './code'
 import { command } from './command'
 import { cooldown } from './cooldown'
+import { dayReplay } from './dayReplay'
 import { eventTrigger } from './eventTrigger'
 import type { FormProps } from './fields'
 import { manualTrigger } from './manualTrigger'
@@ -57,6 +58,7 @@ export const catalogue = {
   timer,
   cooldown,
   presenceSimulation,
+  dayReplay,
   command,
   notify,
   code,

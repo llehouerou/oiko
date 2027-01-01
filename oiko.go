@@ -325,7 +325,7 @@ func serve(listen, dataDir, configFile, install string, c config, public *url.UR
 	}
 	// Created before the Bridges run, so the engine and the History see every
 	// Update.
-	engine, err := automation.Open(dataDir, h, c.Location, hist.Record)
+	engine, err := automation.Open(dataDir, h, c.Location, hist, hist.Record)
 	if err != nil {
 		log.Fatal(err)
 	}

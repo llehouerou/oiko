@@ -5,6 +5,7 @@ import type { Capability, Target } from '../../types'
 import { display } from '../../controls'
 import { duration, hasValue, nudge, parseNumber, soleCapability, type Params } from '../model'
 import { targetKind, type Catalogue, type Entry } from '../../targets'
+import { CommandHistory } from '../Runs'
 
 export type FormProps = { id: string; p: Params; set: (changes: Params) => void; targets: Catalogue }
 
@@ -155,6 +156,32 @@ export function TargetPicker({
       ))}
     </select>
   )
+}
+
+// The targets a Step commands, one row each and one more to add, each with
+// its Command history.
+export function Targets({
+  value,
+  onChange,
+  targets,
+  offer,
+}: {
+  value: Target[]
+  onChange: (t: Target[]) => void
+  targets: Catalogue
+  offer: (e: Entry) => boolean
+}) {
+  return [...value, undefined].map((t, i) => (
+    <Row key={i}>
+      <TargetPicker value={t} targets={targets} offer={offer} onChange={(n) => onChange(t ? value.map((x, j) => (j === i ? n : x)) : [...value, n])} />
+      {t && (
+        <button onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Remove target" className="text-neutral-500 hover:text-red-400">
+          ✕
+        </button>
+      )}
+      {t && <CommandHistory target={t} />}
+    </Row>
+  ))
 }
 
 // For a collapsed Step's summary: the weekdays a trigger fires on, a Value's

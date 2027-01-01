@@ -126,7 +126,7 @@ type Trigger struct {
 	Value      any       `json:"value"`             // the Value, or the Event for an event trigger
 	Time       time.Time `json:"time"`              // when it happened, or was scheduled
 	CatchUp    bool      `json:"catchUp,omitempty"` // it came due while Oiko was down, and the Run's time is when Oiko was back
-	Skipped    int       `json:"skipped,omitempty"` // a presence simulation's earlier switches due at once, skipped for this latest one
+	Skipped    int       `json:"skipped,omitempty"` // a simulation's earlier switches due at once, skipped for this latest one
 	By         *Origin   `json:"by,omitempty"`      // who started it, for a Manual trigger; never shown to Code Steps
 }
 
@@ -197,6 +197,9 @@ type Origin struct {
 	Automation string    `json:"automation,omitempty"`
 	Step       string    `json:"step,omitempty"`
 	Run        uuid.UUID `json:"run,omitzero"`
+	// Simulated tells the Command is a simulation's, not somebody living at
+	// home (ADR 0061).
+	Simulated bool `json:"simulated,omitempty"`
 }
 
 // plainOrigin is Origin without its JSON methods.

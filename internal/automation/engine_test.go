@@ -515,7 +515,7 @@ func TestHotReloadSwapsOneAutomationAlone(t *testing.T) {
 // dir to restart it.
 func opened(t *testing.T, dir string, f Home) *Engine {
 	t.Helper()
-	e, err := Open(dir, f, nil, nil)
+	e, err := Open(dir, f, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

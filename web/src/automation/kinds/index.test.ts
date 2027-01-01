@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { StepState } from '../../types'
 import { catalogue as targetCatalogue } from '../../targets'
 import { catalogue, type Kind, type StepKind } from '.'
+import { replayable } from './dayReplay'
 
 const badge = (s: StepState, params = {}, now = new Date('2026-09-28T19:40:00Z')) => (catalogue[s.kind as Kind] as StepKind).badge?.(s, params, now) ?? null
 
@@ -32,6 +33,14 @@ describe('Step state badge', () => {
   })
   test('an enabled presence simulation shows its next switch', () => {
     expect(badge({ step: 's', kind: 'presenceSimulation', enabled: true, deadline: due, schedule: [{ at: due, on: true }] })).toMatch(/^enabled — on at /)
+  })
+  test('a Day replay shows the day it replays and its next change', () => {
+    const replay = (r: object) => badge({ step: 's', kind: 'dayReplay', enabled: true, replay: { until: '2026-09-29T02:00:00Z', ...r } })
+    expect(replay({ day: '2026-09-21', moments: [{ at: due, changes: [] }] })).toMatch(/^replaying .*21.* — next change .*\d\d:\d\d/)
+    expect(replay({ day: '2026-09-21' })).toMatch(/^replaying .* — another /)
+    expect(replay({})).toBe('no day picked yet')
+    expect(replay({ why: 'History unreadable' })).toBe('no day picked yet: History unreadable')
+    expect(badge({ step: 's', kind: 'dayReplay' })).toBeNull()
   })
   test('a Step that remembers nothing shows nothing', () => {
     expect(badge({ step: 's', kind: 'command' })).toBeNull()
@@ -88,6 +97,24 @@ describe('Step summary', () => {
       'Office',
       'not online for 15 min',
     ])
+  })
+  test('a Day replay names its targets', () => {
+    expect(catalogue.dayReplay.summary({ targets: ['device:gone/light'] }, options)).toEqual(['deleted target'])
+    expect(catalogue.dayReplay.summary({ targets: [] }, options)).toEqual([])
+  })
+  test('a Day replay offers only Functions of Devices switched on and off', () => {
+    const entry = (target: string, type: 'binary' | 'numeric') => ({
+      target,
+      name: 'x',
+      kind: 'light',
+      capabilities: [{ key: 'state', label: 'State', type, access: settable, category: 'primary' as const }],
+      roles: { state: 'control' as const },
+      ownerCapabilities: [],
+    })
+    expect(replayable(entry('device:a/light', 'binary'))).toBe(true)
+    expect(replayable(entry('aggregate:office', 'binary'))).toBe(false)
+    expect(replayable(entry('flag:holiday', 'binary'))).toBe(false)
+    expect(replayable(entry('device:a/cover', 'numeric'))).toBe(false)
   })
   test('an unset Step says nothing', () => {
     expect(catalogue.eventTrigger.summary({ events: [] }, options)).toEqual([])

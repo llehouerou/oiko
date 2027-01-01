@@ -11,6 +11,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/llehouerou/oiko/internal/automation"
 	"github.com/llehouerou/oiko/internal/home"
 )
 
@@ -132,7 +133,13 @@ func generate(path string) error {
 			}
 		}
 	}
-	return nil
+	// A hundred Commands a day, half from Automations.
+	_, err = s.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO commands (id, target, time, status, command)
+		SELECT 'c' || i, 'device:light0/light', ? + i * ?, 'confirmed',
+			CASE i % 2 WHEN 0 THEN '{"origin":{"automation":"a","step":"s"},"values":{"state":true}}' ELSE '{"origin":{"person":"p"},"values":{"state":true}}' END
+		FROM n`, int(end.Sub(start)/(24*time.Hour))*100, start.UnixNano(), int64(24*time.Hour/100))
+	return err
 }
 
 // synthesize records a series of k's changes from start to end, at random times.
@@ -293,5 +300,33 @@ func BenchmarkReadEnergyPerDayOverAMonth(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N), "ms/op")
+}
+
+// What a Day replay reads and makes of it, with every light and plug as its
+// targets, off the engine's goroutine: well under a second.
+func BenchmarkReadADayReplay(b *testing.B) {
+	s := bench(b)
+	var targets []automation.ReplayTarget
+	for _, d := range syntheticHome() {
+		for _, k := range d.kinds {
+			if k.capability == "state" {
+				targets = append(targets, automation.ReplayTarget{Target: k.series(d.id).Ref.Target, Control: "state"})
+			}
+		}
+	}
+	now := time.Now()
+	var days []automation.Day
+	var moments []automation.Moment
+	for b.Loop() {
+		r, err := automation.ReadDays(s, targets, now)
+		if err != nil {
+			b.Fatal(err)
+		}
+		if days = automation.EligibleDays(r, targets, now); len(days) > 0 {
+			moments = automation.DaySchedule(r, targets, days[0].Date, now, 0)
+		}
+	}
+	b.Logf("%d targets, %d eligible days, %d moments", len(targets), len(days), len(moments))
 	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N), "ms/op")
 }

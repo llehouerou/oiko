@@ -120,7 +120,7 @@ Request to set one or more Capabilities of a single Function or Device, or of an
 _Avoid_: Service call, action
 
 **Origin**:
-What issued a Command: a Person, a Kiosk, a Program or a Run of an Automation, by identity, never by Name; unknown for a Command recorded before sign-in was required. Who starts a Run from a Manual trigger is recorded with its trigger, not on the Run's Commands. Only a Member or an Admin sees it.
+What issued a Command: a Person, a Kiosk, a Program or a Run of an Automation, by identity, never by Name; unknown for a Command recorded before sign-in was required. It also tells a simulation's Commands, those of a Day replay or of a Presence simulation's Run, from somebody living at home. Who starts a Run from a Manual trigger is recorded with its trigger, not on the Run's Commands. Only a Member or an Admin sees it.
 _Avoid_: source, author, actor, issuer
 
 **Target**:
@@ -156,6 +156,10 @@ _Avoid_: Function node, Script
 **Presence simulation**:
 Step that switches on and off at random within a daily window, so the home looks lived in while it is empty. Never called Presence alone: that is a Person's.
 _Avoid_: Presence, vacation mode, away mode
+
+**Day replay**:
+Step that, while enabled, makes the home look lived in by switching lights and plugs as they went on a past day of their History, another every day at 04:00, shifted by a few minutes; disabling it leaves them as they are. Never called Replay alone: that is a Bridge's.
+_Avoid_: Replay, scenario, recording, vacation mode, away mode
 
 **Manual trigger**:
 Trigger Step started from the web client rather than by the home: a button named after the Step, on its Automation's Tile, or in the editor. Its Run is like any other, with a Trace; only an enabled Automation, neither broken nor runaway, runs.

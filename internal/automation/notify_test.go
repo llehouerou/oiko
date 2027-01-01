@@ -162,7 +162,7 @@ func TestOnlyAButtonAddsPressed(t *testing.T) {
 func TestAButtonIsUnderstoodAfterARestart(t *testing.T) {
 	dir := t.TempDir()
 	before := fixture()
-	e, err := Open(dir, before, nil, nil)
+	e, err := Open(dir, before, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestAButtonIsUnderstoodAfterARestart(t *testing.T) {
 	e.Flush()
 
 	f := fixture()
-	restarted, err := Open(dir, f, nil, nil)
+	restarted, err := Open(dir, f, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

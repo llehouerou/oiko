@@ -26,8 +26,8 @@ type State struct {
 // StepState is what a Step remembers between Runs: its pending deadline, a
 // cooldown's latest passes, the latest occurrence a catch-up trigger fired,
 // or when it started from, whether a presence simulation is enabled, with its
-// switches to come and the end of the window they are drawn in, and a Code
-// Step's state.
+// switches to come and the end of the window they are drawn in, whether a Day
+// replay is, with what it replays, and a Code Step's state.
 type StepState struct {
 	Step      string          `json:"step"`
 	Kind      string          `json:"kind"`
@@ -37,6 +37,7 @@ type StepState struct {
 	Enabled   bool            `json:"enabled,omitempty"`
 	Schedule  []Switch        `json:"schedule,omitempty"`
 	WindowEnd time.Time       `json:"windowEnd,omitzero"`
+	Replay    *ReplayState    `json:"replay,omitempty"`
 	State     json.RawMessage `json:"state,omitempty"`
 }
 

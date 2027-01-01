@@ -4,9 +4,8 @@ import { roles } from '../../roles'
 import type { Capability, Target } from '../../types'
 import { duration, patch, type Params } from '../model'
 import type { Catalogue } from '../../targets'
-import { CommandHistory } from '../Runs'
 import type { StepKind } from '.'
-import { field, NumberField, Row, TargetPicker, ValueInput, type FormProps } from './fields'
+import { field, NumberField, Row, Targets, ValueInput, type FormProps } from './fields'
 
 // Issues one Command per target, then goes on.
 export const command: StepKind = {
@@ -63,26 +62,12 @@ function CommandForm({ p, set, targets: catalogue }: FormProps) {
     set({ values: patch(values, { [key]: v, ...(v !== undefined && rival[key] ? { [rival[key]]: undefined } : {}) }) })
   return (
     <>
-      {[...targets, undefined].map((t, i) => (
-        <Row key={i}>
-          <TargetPicker
-            value={t}
-            targets={catalogue}
-            offer={(e) => e.capabilities.some((c) => c.access.settable)} // what can be commanded: not the Home presence, nor a sensor
-            onChange={(n) => set({ targets: t ? targets.map((x, j) => (j === i ? n : x)) : [...targets, n] })}
-          />
-          {t && (
-            <button
-              onClick={() => set({ targets: targets.filter((_, j) => j !== i) })}
-              aria-label="Remove target"
-              className="text-neutral-500 hover:text-red-400"
-            >
-              ✕
-            </button>
-          )}
-          {t && <CommandHistory target={t} />}
-        </Row>
-      ))}
+      <Targets
+        value={targets}
+        onChange={(targets) => set({ targets })}
+        targets={catalogue}
+        offer={(e) => e.capabilities.some((c) => c.access.settable)} // what can be commanded: not the Home presence, nor a sensor
+      />
       {caps.map((c) => {
         const v = values[c.key]
         if (c.key === 'color_hs')

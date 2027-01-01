@@ -29,10 +29,10 @@ type Reached struct {
 	Read     any       `json:"read,omitempty"`    // the Value a condition read
 	At       time.Time `json:"at,omitzero"`       // when that Value was reported
 	Unknown  bool      `json:"unknown,omitempty"` // a condition read no Value
-	Action   string    `json:"action,omitempty"`  // a timer's start, restart, keep or cancel; a cooldown's pass or block; a presence simulation's enable or disable
-	Until    time.Time `json:"until,omitzero"`    // a timer's deadline, a cooldown's next opening, a presence simulation's next switch
+	Action   string    `json:"action,omitempty"`  // a timer's start, restart, keep or cancel; a cooldown's pass or block; a simulation's enable or disable; the day replayed
+	Until    time.Time `json:"until,omitzero"`    // a timer's deadline, a cooldown's next opening, a simulation's next switch
 	Commands []Issued  `json:"commands,omitempty"`
-	Error    string    `json:"error,omitempty"` // why a Code Step failed (it issued nothing and fired nothing), or a Notification could not be sent
+	Error    string    `json:"error,omitempty"` // why a Code Step failed (it issued nothing and fired nothing), a Notification could not be sent, or a Day replay could not do its whole
 	Print    string    `json:"print,omitempty"` // what a Code Step printed, capped
 
 	Notification *Notification `json:"notification,omitempty"` // what a notify Step sent

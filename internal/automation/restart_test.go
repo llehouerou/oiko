@@ -85,6 +85,7 @@ func restart(t *testing.T, e *Engine, f *fakeHome, c *clock, at time.Time) *Engi
 	c.t = at
 	r := New(f, nil, &place, e.record)
 	r.now = func() time.Time { return c.t }
+	r.history, r.rand = e.history, e.rand
 	r.mu.Lock()
 	r.loadAll(docs, saved)
 	r.mu.Unlock()

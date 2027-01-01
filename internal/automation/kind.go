@@ -23,6 +23,7 @@ const (
 	timer               = "timer"
 	cooldown            = "cooldown"
 	presenceSimulation  = "presenceSimulation"
+	dayReplay           = "dayReplay"
 	command             = "command"
 	notify              = "notify"
 	code                = "code"
@@ -48,6 +49,7 @@ var kinds = map[string]kindSpec{
 	timer:               {inputs: []string{"start", "cancel"}, outputs: []string{"fired"}, parse: with(parseTimer)},
 	cooldown:            {inputs: []string{"in"}, outputs: []string{"out"}, parse: with(parseCooldown)},
 	presenceSimulation:  {inputs: []string{"enable", "disable"}, outputs: []string{"on", "off"}, parse: with(parsePresenceSimulation)},
+	dayReplay:           {inputs: []string{"enable", "disable"}, parse: with(parseDayReplay)},
 	command:             {inputs: []string{"in"}, outputs: []string{"then"}, parse: with(parseCommand)},
 	notify:              {inputs: []string{"in"}, parse: with(parseNotify)},
 	code:                {inputs: []string{"run"}, parse: with(parseCode)},
@@ -83,9 +85,13 @@ type scheduled interface {
 	// arm follows its Automation going live.
 	arm(e *Engine)
 	// expired says how the Run its deadline stands for starts, if it does,
-	// and the output it fires from.
+	// and the output it fires from, unless it is a performer.
 	expired(e *Engine) (tg home.Trigger, out int, ok bool)
 }
+
+// performer is a scheduled kind that acts itself in the Run its deadline
+// starts, rather than firing an output.
+type performer interface{ perform(x visit) }
 
 // remembering is a kind that keeps state between Runs and across restarts.
 // Its deadline, if it is scheduled, is saved and cancelled for it.

@@ -19,6 +19,7 @@ func TestEveryKindWithInputsIsReachable(t *testing.T) {
 		timer:               `{"duration": 60, "reentry": "keep"}`,
 		cooldown:            `{"duration": 60}`,
 		presenceSimulation:  `{"from": "19:00", "to": "23:00", "minBlocks": 1, "maxBlocks": 2, "minDuration": 600, "maxDuration": 1200}`,
+		dayReplay:           `{"targets": ["device:a/light"]}`,
 		command:             `{"targets": ["flag:a"], "values": {"on": true}}`,
 		code:                `{"source": "def run(trigger, state):\n    return None\n"}`,
 		availabilityTrigger: `{"target": "device:a", "op": "ne", "availability": "online", "heldFor": 900}`,

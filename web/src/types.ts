@@ -145,7 +145,8 @@ export interface CommandState {
 // Mirrors home.Origin: what issued a Command, by identity (ADR 0031): a
 // Person, a Kiosk, a Program, a Step of an Automation in one of its Runs, or
 // unknown (recorded before sign-in, or sent without credentials).
-export type Origin = 'unknown' | { person: string } | { kiosk: string } | { program: string } | { automation: string; step: string; run: string }
+export type Origin =
+  'unknown' | { person: string } | { kiosk: string } | { program: string } | { automation: string; step: string; run: string; simulated?: boolean }
 
 // Mirrors home.CommandRecord: a Command as the Command history keeps it.
 export interface CommandRecord extends CommandState {
@@ -234,7 +235,17 @@ export interface StepState {
   last?: string
   enabled?: boolean
   schedule?: { at: string; on: boolean }[]
+  replay?: ReplayState
   state?: unknown
+}
+
+// Mirrors automation.ReplayState: the past day a Day replay replays, and what it has left of it.
+export interface ReplayState {
+  day?: string // "2006-01-02"; none until one is picked
+  until: string // when another is picked
+  moments?: { at: string; changes: { target: Target; values: Record<string, unknown> }[] }[]
+  used?: string[]
+  why?: string // why no day is picked, once known
 }
 
 // Mirrors home.AutomationStatus: an Automation's status and what its Tile shows. A Guest gets only

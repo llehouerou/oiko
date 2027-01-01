@@ -99,9 +99,11 @@ type Engine struct {
 	place    *Place             // nil if unknown
 	dir      string             // where its documents are saved; "" if it saves nothing
 	record   func(*Trace)       // nil in tests that don't care
+	history  History            // what a Day replay reads; nil in tests without one
+	reads    sync.WaitGroup     // the reads of the History under way; only tests wait for them
 	notify   func(Notification) // nil unless Notifications are configured
 	now      func() time.Time   // in the host timezone
-	rand     *rand.Rand         // draws presence simulations; guarded by mu
+	rand     *rand.Rand         // draws presence simulations and day replays; guarded by mu
 	unfollow func()
 	writing  sync.Mutex // serializes writes of the Step state, and guards written
 	written  []byte     // the Step state as last written or loaded, in JSON
@@ -125,11 +127,14 @@ type Engine struct {
 	onAvail      map[home.Target][]trigger
 	pending      deadlines // the timer heap
 	published    []home.AutomationStatus
-	trace        *Trace      // of the Run under way
-	runner       *runner     // runs Code Steps
-	started      time.Time   // when the clock started: deadlines before it are caught up
-	dirty        bool        // the Step state changed since it was last written
-	flush        *time.Timer // Flushes it, once armed by touch
+	trace        *Trace // of the Run under way
+	simulated    bool   // the Run under way is a simulation's: so are its Commands
+	// The Day replay Steps whose read of the History is still running.
+	reading map[replayKey]bool
+	runner  *runner     // runs Code Steps
+	started time.Time   // when the clock started: deadlines before it are caught up
+	dirty   bool        // the Step state changed since it was last written
+	flush   *time.Timer // Flushes it, once armed by touch
 }
 
 // The documents an Engine saves in its directory, and their formats (ADR
@@ -146,14 +151,14 @@ var documentsFormat, stateFormat store.Format
 // the Trace over, must return at once, and Releases it once done with it.
 // Updates are applied, and deadlines kept, once Run is called.
 func New(h Home, docs []Document, place *Place, record func(*Trace)) *Engine {
-	return fromSaved("", h, docs, nil, place, record)
+	return fromSaved("", h, docs, nil, place, nil, record)
 }
 
 // Open is as New, with the Documents saved in dir and the runtime state
 // saved for them: it loads them, migrating them if need be, and saves the
 // Documents whenever they change, and their runtime state a little after it
-// changes.
-func Open(dir string, h Home, place *Place, record func(*Trace)) (*Engine, error) {
+// changes. history is what Day replay Steps read.
+func Open(dir string, h Home, place *Place, history History, record func(*Trace)) (*Engine, error) {
 	var docs []Document
 	var state map[string]State
 	for _, doc := range []struct {
@@ -169,12 +174,13 @@ func Open(dir string, h Home, place *Place, record func(*Trace)) (*Engine, error
 			return nil, fmt.Errorf("loading %s: %w", path, err)
 		}
 	}
-	return fromSaved(dir, h, docs, state, place, record), nil
+	return fromSaved(dir, h, docs, state, place, history, record), nil
 }
 
-func fromSaved(dir string, h Home, docs []Document, state map[string]State, place *Place, record func(*Trace)) *Engine {
+func fromSaved(dir string, h Home, docs []Document, state map[string]State, place *Place, history History, record func(*Trace)) *Engine {
 	e := &Engine{
 		home:    h,
+		history: history,
 		place:   place,
 		dir:     dir,
 		record:  record,
@@ -185,6 +191,7 @@ func fromSaved(dir string, h Home, docs []Document, state map[string]State, plac
 		onEvent: map[eventKey][]trigger{},
 		onValue: map[home.Ref][]trigger{},
 		onAvail: map[home.Target][]trigger{},
+		reading: map[replayKey]bool{},
 	}
 	e.runner = newRunner(e.values)
 	snap, unfollow := h.Follow(e.deliver)
@@ -201,6 +208,8 @@ func fromSaved(dir string, h Home, docs []Document, state map[string]State, plac
 		state = map[string]State{}
 	}
 	e.written, _ = json.Marshal(state)
+	e.mu.Lock() // a restored Day replay reads the History aside
+	defer e.mu.Unlock()
 	e.loadAll(docs, state)
 	return e
 }
@@ -367,9 +376,14 @@ func (e *Engine) run(a *automation, i, out int, tg home.Trigger) (home.RunEnd, b
 	tr := newTrace()
 	tg.Step, tg.Kind = a.doc.Steps[i].ID, a.doc.Steps[i].Kind
 	tr.Run, tr.Automation, tr.Time, tr.Trigger = newRunID(now), a.doc.ID, now, tg
-	e.trace = tr
+	e.trace, e.simulated = tr, false
 	clear(a.visited)
-	e.fire(a, i, tr.reach(a.doc.Steps[i].ID), out)
+	x := visit{e, a, i, tr.reach(a.doc.Steps[i].ID)}
+	if p, ok := a.steps[i].kind.(performer); ok {
+		p.perform(x)
+	} else {
+		x.fire(out)
+	}
 	e.trace = nil
 
 	end := tr.End()
@@ -386,6 +400,7 @@ func (e *Engine) run(a *automation, i, out int, tg home.Trigger) (home.RunEnd, b
 // fire follows the edges from output handle out of Step i, reached at k in
 // the Trace, in edge order; each input acts at most once per Run.
 func (e *Engine) fire(a *automation, i, k, out int) {
+	e.simulated = e.simulated || a.doc.Steps[i].Kind == presenceSimulation
 	r := &e.trace.Steps[k]
 	r.Fired = append(r.Fired, a.steps[i].outputs[out])
 	for _, l := range a.steps[i].next[out] {
@@ -406,7 +421,8 @@ func (e *Engine) act(a *automation, i, in int) {
 
 // issue issues req to t on behalf of Step i of a, recording it in r.
 func (e *Engine) issue(r *Reached, a *automation, i int, t home.Target, req home.Request) {
-	req.Origin = home.Origin{Automation: a.doc.ID, Step: a.doc.Steps[i].ID, Run: e.trace.Run}
+	req.Origin = home.Origin{Automation: a.doc.ID, Step: a.doc.Steps[i].ID, Run: e.trace.Run,
+		Simulated: e.simulated || a.doc.Steps[i].Kind == dayReplay}
 	id, err := e.home.Command(t, req)
 	c := Issued{Target: t, ID: id, Values: req.Values}
 	if err != nil {
